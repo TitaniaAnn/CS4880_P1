@@ -40,3 +40,8 @@ EXAMPLE
     Output:
         Group=IntTk Instance=2 Line=1
         EOFTk
+
+AI USAGE
+    Claude Code (claude-sonnet-4-6) was used during development of this project.
+    Assistance included: project structure guidance, token classification logic,
+    and Makefile setup. All code was reviewed and understood by the author.
