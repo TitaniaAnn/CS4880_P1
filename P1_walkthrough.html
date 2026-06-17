@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P1 Lexical Analyzer — Code Walkthrough</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3350;
+    --accent: #7c6af7;
+    --accent2: #4fc3f7;
+    --accent3: #a8e063;
+    --warn: #f7c96a;
+    --danger: #f76a6a;
+    --text: #d4d8f0;
+    --muted: #7a80a0;
+    --kw: #c792ea;
+    --str: #c3e88d;
+    --num: #f78c6c;
+    --fn: #82aaff;
+    --type: #ffcb6b;
+    --comment: #546e7a;
+    --macro: #89ddff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    display: flex;
+  }
+
+  /* ── Sidebar ── */
+  nav {
+    width: 260px;
+    min-width: 260px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 32px 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  nav h2 {
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 20px 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  nav a {
+    display: block;
+    padding: 6px 20px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    border-left: 2px solid transparent;
+    transition: all .15s;
+  }
+
+  nav a:hover { color: var(--text); background: var(--surface2); border-left-color: var(--accent); }
+  nav .nav-section { font-weight: 600; color: var(--text); font-size: 13px; margin-top: 14px; }
+  nav .nav-sub { padding-left: 34px; }
+
+  /* ── Main ── */
+  main {
+    flex: 1;
+    max-width: 960px;
+    padding: 48px 56px;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+  }
+
+  .subtitle { color: var(--muted); margin-bottom: 48px; font-size: 14px; }
+
+  h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #fff;
+    margin: 52px 0 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  h3 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--accent2);
+    margin: 32px 0 10px;
+  }
+
+  h4 {
+    font-size: .9rem;
+    font-weight: 600;
+    color: var(--warn);
+    margin: 22px 0 8px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+
+  p { margin-bottom: 14px; }
+  ul, ol { margin: 0 0 14px 22px; }
+  li { margin-bottom: 5px; }
+
+  /* ── Code blocks ── */
+  .code-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 16px 0 24px;
+    overflow: hidden;
+  }
+
+  .code-header {
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .code-header .file-badge {
+    background: var(--accent);
+    color: #fff;
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+  }
+
+  pre {
+    padding: 18px 20px;
+    overflow-x: auto;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+    line-height: 1.65;
+    tab-size: 4;
+  }
+
+  /* Syntax highlighting spans */
+  .kw  { color: var(--kw); }
+  .fn  { color: var(--fn); }
+  .str { color: var(--str); }
+  .num { color: var(--num); }
+  .tp  { color: var(--type); }
+  .cm  { color: var(--comment); font-style: italic; }
+  .mc  { color: var(--macro); }
+  .op  { color: var(--accent2); }
+
+  code {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+    font-size: 13px;
+    color: var(--accent2);
+  }
+
+  /* ── Doc callout boxes ── */
+  .doc-ref {
+    background: linear-gradient(135deg, #1a1f3a, #1a2232);
+    border: 1px solid var(--accent);
+    border-left: 4px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    padding: 14px 18px;
+    margin: 20px 0;
+    font-size: 13.5px;
+  }
+
+  .doc-ref-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  .doc-ref-title {
+    font-weight: 600;
+    color: #c5caff;
+    margin-bottom: 4px;
+  }
+
+  .spec-note {
+    background: #1a2a1a;
+    border: 1px solid var(--accent3);
+    border-left: 4px solid var(--accent3);
+    border-radius: 0 8px 8px 0;
+    padding: 14px 18px;
+    margin: 20px 0;
+    font-size: 13.5px;
+  }
+
+  .spec-note .doc-ref-label { color: var(--accent3); }
+
+  .warn-box {
+    background: #2a2218;
+    border: 1px solid var(--warn);
+    border-left: 4px solid var(--warn);
+    border-radius: 0 8px 8px 0;
+    padding: 14px 18px;
+    margin: 20px 0;
+    font-size: 13.5px;
+  }
+
+  .warn-box .doc-ref-label { color: var(--warn); }
+
+  /* ── Architecture diagram ── */
+  .arch {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 28px;
+    margin: 20px 0;
+    text-align: center;
+    font-family: monospace;
+    font-size: 13px;
+  }
+
+  .arch-row { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 10px 0; }
+
+  .arch-box {
+    background: var(--surface2);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 10px 18px;
+    color: var(--accent2);
+    font-weight: 600;
+  }
+
+  .arch-box.main-box { border-color: var(--accent3); color: var(--accent3); }
+  .arch-box.data-box { border-color: var(--warn); color: var(--warn); }
+  .arch-arrow { color: var(--muted); font-size: 18px; }
+
+  /* ── Token table ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0 24px;
+    font-size: 13.5px;
+  }
+
+  th {
+    background: var(--surface2);
+    color: var(--text);
+    font-weight: 600;
+    padding: 10px 14px;
+    text-align: left;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+  }
+
+  td {
+    padding: 9px 14px;
+    border: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  tr:nth-child(even) td { background: var(--surface); }
+
+  td code { font-size: 12px; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+
+  .badge-id   { background: #2a2060; color: #a88fff; }
+  .badge-int  { background: #1a2a20; color: var(--accent3); }
+  .badge-kw   { background: #2a1a30; color: var(--kw); }
+  .badge-op   { background: #1a2530; color: var(--accent2); }
+  .badge-eof  { background: #2a2020; color: var(--danger); }
+  .badge-del  { background: #2a2510; color: var(--warn); }
+
+  /* ── Flow diagram ── */
+  .flow {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    margin: 20px 0;
+  }
+
+  .flow-step {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 10px;
+    align-items: flex-start;
+  }
+
+  .flow-num {
+    background: var(--accent);
+    color: #fff;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .flow-content { flex: 1; }
+
+  /* ── Line number annotation ── */
+  .line-ref {
+    display: inline-block;
+    background: var(--surface2);
+    color: var(--muted);
+    font-size: 11px;
+    font-family: monospace;
+    padding: 0 5px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    margin-right: 4px;
+  }
+
+  /* Responsive */
+  @media (max-width: 800px) {
+    nav { display: none; }
+    main { padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<nav>
+  <h2>P1 Walkthrough</h2>
+  <a href="#overview" class="nav-section">Overview</a>
+  <a href="#architecture" class="nav-section">Architecture</a>
+  <a href="#token-h" class="nav-section">token.h</a>
+  <a href="#token-enum"   class="nav-sub">→ tokenID enum</a>
+  <a href="#token-struct" class="nav-sub">→ Token struct</a>
+  <a href="#lexer-h" class="nav-section">lexer.h</a>
+  <a href="#lexer-c" class="nav-section">lexer.c</a>
+  <a href="#token-names"  class="nav-sub">→ tokenNames[]</a>
+  <a href="#state-vars"   class="nav-sub">→ State variables</a>
+  <a href="#lexer-init"   class="nav-sub">→ lexer_init()</a>
+  <a href="#char-io"      class="nav-sub">→ nextChar / pushBack</a>
+  <a href="#lex-error"    class="nav-sub">→ lexError()</a>
+  <a href="#keywords"     class="nav-sub">→ Keyword table</a>
+  <a href="#single-op"    class="nav-sub">→ isSingleCharOp()</a>
+  <a href="#make-token"   class="nav-sub">→ makeToken()</a>
+  <a href="#get-next"     class="nav-sub">→ getNextToken()</a>
+  <a href="#whitespace"   class="nav-sub">   · Whitespace skip</a>
+  <a href="#comments"     class="nav-sub">   · Comments</a>
+  <a href="#letters"      class="nav-sub">   · Letters / KW / ID</a>
+  <a href="#digits"       class="nav-sub">   · Digits / Int</a>
+  <a href="#question"     class="nav-sub">   · ? operators</a>
+  <a href="#star-slash"   class="nav-sub">   · ** and //</a>
+  <a href="#single"       class="nav-sub">   · Single-char</a>
+  <a href="#p1-c" class="nav-section">P1.c — Driver</a>
+  <a href="#file-open"    class="nav-sub">→ File / stdin</a>
+  <a href="#print-loop"   class="nav-sub">→ Print loop</a>
+  <a href="#tests" class="nav-section">Test Files</a>
+  <a href="#decisions" class="nav-section">Design Decisions</a>
+</nav>
+
+<!-- ═══════════════ MAIN ═══════════════ -->
+<main>
+
+<h1>P1 — Lexical Analyzer</h1>
+<p class="subtitle">CS 4880 Compiler Design &nbsp;·&nbsp; In-depth code walkthrough with spec connections</p>
+
+<!-- ═══ OVERVIEW ═══ -->
+<h2 id="overview">What This Program Does</h2>
+
+<p>P1 is the first stage of a multi-pass compiler pipeline. Its job is <strong>lexical analysis</strong>: reading raw source text character by character and grouping characters into meaningful units called <strong>tokens</strong>. Every later stage of the compiler (parser, semantic analyzer, code generator) works on tokens — never on raw characters.</p>
+
+<p>When you run <code>P1 somefile</code>, the program opens <code>somefile.ext</code>, scans through every character, and prints one line per token:</p>
+
+<div class="code-block">
+  <div class="code-header"><span>Example output — input: <code>2</code></span></div>
+  <pre>Group=IntTk Instance=2 Line=1
+EOFTk</pre>
+</div>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Error contract</div>
+  Each lexical error must display <em>"LEXICAL ERROR: "</em> followed by details including the line number, then exit. The program never recovers from errors — it terminates immediately. This keeps the spec simple and matches the single-pass nature of lexical analysis.
+</div>
+
+<!-- ═══ ARCHITECTURE ═══ -->
+<h2 id="architecture">Module Architecture</h2>
+
+<div class="arch">
+  <div class="arch-row">
+    <div class="arch-box data-box">token.h<br><small>Token struct, tokenID enum,<br>TOKEN_INSTANCE_MAX</small></div>
+  </div>
+  <div class="arch-row">
+    <span class="arch-arrow">↑ includes</span>
+  </div>
+  <div class="arch-row">
+    <div class="arch-box">lexer.h<br><small>lexer_init(), getNextToken() declarations</small></div>
+  </div>
+  <div class="arch-row">
+    <span class="arch-arrow">↑ implements</span>
+    <span style="width:60px"></span>
+    <span class="arch-arrow">↑ calls</span>
+  </div>
+  <div class="arch-row">
+    <div class="arch-box">lexer.c<br><small>All scanning logic</small></div>
+    <div class="arch-arrow">←→</div>
+    <div class="arch-box main-box">P1.c<br><small>main(), file open,<br>print loop</small></div>
+  </div>
+</div>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Implementation Suggestions</div>
+  <div class="doc-ref-title">Two-module layout</div>
+  The spec suggests distributing code across multiple sources for <em>"proper architecture."</em> This project uses the two-file pattern (<code>lexer.c</code> + <code>P1.c</code>) with a shared header pair (<code>token.h</code>, <code>lexer.h</code>), matching the P0 conventions referenced in CLAUDE.md.
+</div>
+
+<!-- ═══ TOKEN.H ═══ -->
+<h2 id="token-h">token.h — The Data Structures</h2>
+
+<p>This header is the lingua franca of the whole program. Both <code>P1.c</code> and <code>lexer.c</code> include it. It defines what a token <em>is</em>.</p>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">token.h</span> Lines 1–23</div>
+  <pre><span class="mc">#ifndef TOKEN_H</span>
+<span class="mc">#define TOKEN_H</span>
+
+<span class="kw">typedef enum</span> {
+    <span class="tp">IDTk</span>,      <span class="cm">// identifier  (e.g. xval)</span>
+    <span class="tp">IntTk</span>,     <span class="cm">// integer     (e.g. 42)</span>
+    <span class="tp">KWTk</span>,     <span class="cm">// keyword     (e.g. loop)</span>
+    <span class="tp">OpTk</span>,      <span class="cm">// multi-char operator  (?le ** //)</span>
+    <span class="tp">OpDelTk</span>,   <span class="cm">// single-char operator/delimiter (+ - : ; = ( ) { } [ ])</span>
+    <span class="tp">EOFTk</span>      <span class="cm">// end of input</span>
+} <span class="tp">tokenID</span>;
+
+<span class="kw">extern const char</span> <span class="kw">*</span> <span class="kw">const</span> <span class="fn">tokenNames</span>[];
+
+<span class="mc">#define TOKEN_INSTANCE_MAX 9   </span><span class="cm">/* 8 significant chars + NUL */</span>
+
+<span class="kw">typedef struct</span> {
+    <span class="tp">tokenID</span>  id;
+    <span class="kw">char</span>     instance[<span class="tp">TOKEN_INSTANCE_MAX</span>];
+    <span class="kw">int</span>      lineNumber;
+} <span class="tp">Token</span>;
+
+<span class="mc">#endif</span></pre>
+</div>
+
+<h3 id="token-enum">The <code>tokenID</code> Enum</h3>
+
+<p>An enum is used instead of raw integers or strings so the compiler catches typos at compile time, and so the values map cleanly to array indices (the enum starts at 0 by default).</p>
+
+<table>
+  <thead>
+    <tr><th>Enum value</th><th>Token type</th><th>Examples</th><th>Spec rule</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="badge badge-id">IDTk</span></td>
+      <td>Identifier</td>
+      <td><code>xval</code>, <code>x1</code>, <code>xyz</code></td>
+      <td>Must start with <code>x</code>, then letters/digits/underscores, max 8 chars</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-int">IntTk</span></td>
+      <td>Integer</td>
+      <td><code>2</code>, <code>23</code>, <code>2345</code></td>
+      <td>Decimal digits only, no sign, no decimal point, max 8 digits</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-kw">KWTk</span></td>
+      <td>Keyword</td>
+      <td><code>go</code>, <code>loop</code>, <code>exit</code></td>
+      <td>Exact match from the 12-word reserved list</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-op">OpTk</span></td>
+      <td>Multi-char operator</td>
+      <td><code>?le</code>, <code>**</code>, <code>//</code></td>
+      <td>Must appear without spaces between characters</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-del">OpDelTk</span></td>
+      <td>Single-char op/delimiter</td>
+      <td><code>+</code>, <code>;</code>, <code>[</code>, <code>]</code></td>
+      <td>Any of: <code>+ - : ; = ( ) { } [ ]</code></td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-eof">EOFTk</span></td>
+      <td>End of file</td>
+      <td><em>printed as</em> <code>EOFTk</code></td>
+      <td>Signals the driver to stop the loop</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Implementation Suggestions</div>
+  <div class="doc-ref-title">Why an enum?</div>
+  The spec says: <em>"tokenID can be enumeration (better) or symbolic constant (worse) or even a string."</em> The enum is the preferred form because it lets <code>tokenNames[t.id]</code> directly index the string array — the enum value is its own array index, so no switch/if needed when printing.
+</div>
+
+<h3 id="token-struct">The <code>Token</code> Struct</h3>
+
+<p>Every call to <code>getNextToken()</code> returns one of these. It is a value type — the lexer copies it on return, the driver stores one at a time.</p>
+
+<ul>
+  <li><strong><code>id</code></strong> — which kind of token (the enum value)</li>
+  <li><strong><code>instance</code></strong> — the actual text (e.g. <code>"loop"</code>, <code>"42"</code>, <code>"xval"</code>), stored inline in a fixed-length array. Max 8 chars + null terminator = 9 bytes.</li>
+  <li><strong><code>lineNumber</code></strong> — 1-based line in the source file where this token started</li>
+</ul>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Implementation Suggestions</div>
+  <div class="doc-ref-title">Token is a triplet</div>
+  The spec defines: <em>"Token is a triplet {tokenID, tokenInstance, line#}"</em> and says <em>"the triplet can be struct or some other container."</em> The struct maps directly to this triplet. The fixed-size <code>instance</code> array avoids heap allocation — safe since both identifiers and integers cap at 8 significant characters.
+</div>
+
+<div class="spec-note">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Why TOKEN_INSTANCE_MAX = 9</div>
+  The spec allows up to <strong>8 significant characters</strong> for both identifiers and integers, and adds: <em>"you may assume no identifier is longer than 8 characters (in testing, this is intended to make it easier not harder)."</em> So 8 data bytes + 1 null byte = 9. The <code>#define</code> ensures this limit is enforced consistently across both the struct and the lexer.
+</div>
+
+<!-- ═══ LEXER.H ═══ -->
+<h2 id="lexer-h">lexer.h — The Public Interface</h2>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.h</span> Lines 1–15</div>
+  <pre><span class="mc">#ifndef LEXER_H</span>
+<span class="mc">#define LEXER_H</span>
+
+<span class="mc">#include</span> <span class="str">&lt;stdio.h&gt;</span>
+<span class="mc">#include</span> <span class="str">"token.h"</span>
+
+<span class="cm">/* Associate the lexer with an open FILE and reset the line counter. */</span>
+<span class="kw">void</span>  <span class="fn">lexer_init</span>(<span class="tp">FILE</span> <span class="op">*</span>fp);
+
+<span class="cm">/* Return the next token from the source.  Silently skips comments. */</span>
+<span class="tp">Token</span> <span class="fn">getNextToken</span>(<span class="kw">void</span>);
+
+<span class="mc">#endif</span></pre>
+</div>
+
+<p>This header keeps <code>P1.c</code> completely decoupled from lexer internals. The driver only knows about two things: <em>initialize</em> and <em>get the next token</em>. All scanning state lives privately inside <code>lexer.c</code>.</p>
+
+<p>The include guard (<code>#ifndef LEXER_H</code>) prevents double-inclusion if multiple translation units include the header.</p>
+
+<!-- ═══ LEXER.C ═══ -->
+<h2 id="lexer-c">lexer.c — The Scanning Engine</h2>
+
+<p>This is where all the interesting work happens. The file implements a <strong>character-by-character scanner</strong> that classifies tokens by examining leading characters and building token strings incrementally.</p>
+
+<h3 id="token-names">The <code>tokenNames[]</code> Array</h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 10–11</div>
+  <pre><span class="kw">const char</span> <span class="op">*</span> <span class="kw">const</span> <span class="fn">tokenNames</span>[] <span class="op">=</span> {
+    <span class="str">"IDTk"</span>, <span class="str">"IntTk"</span>, <span class="str">"KWTk"</span>, <span class="str">"OpTk"</span>, <span class="str">"OpDelTk"</span>, <span class="str">"EOFTk"</span>
+};</pre>
+</div>
+
+<p>This array is declared <code>extern</code> in <code>token.h</code> and defined here. It must be in the <strong>exact same order</strong> as the <code>tokenID</code> enum, because <code>P1.c</code> uses <code>tokenNames[t.id]</code> to print the group name. When the enum says <code>IDTk = 0</code>, index 0 of this array must be <code>"IDTk"</code>.</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Implementation Suggestions</div>
+  <div class="doc-ref-title">Array-indexed token printing</div>
+  The spec explicitly suggests this pattern: <em>"I would suggest an array of strings describing the tokens, listed in the same order as the tokenID enumeration… then printing tokenNames[tokenID] will print the token description."</em> This avoids a switch statement in the driver entirely.
+</div>
+
+<h3 id="state-vars">Module-Level State</h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 14–15</div>
+  <pre><span class="kw">static</span> <span class="tp">FILE</span> <span class="op">*</span>src     <span class="op">=</span> <span class="kw">NULL</span>;
+<span class="kw">static int</span>   lineNum <span class="op">=</span> <span class="num">1</span>;</pre>
+</div>
+
+<p><code>static</code> at file scope means these variables are invisible outside <code>lexer.c</code>. They are the lexer's private state:</p>
+
+<ul>
+  <li><strong><code>src</code></strong> — the file being scanned (could be a real file or <code>stdin</code>)</li>
+  <li><strong><code>lineNum</code></strong> — 1-based counter, incremented every time a newline is consumed</li>
+</ul>
+
+<h3 id="lexer-init"><code>lexer_init()</code></h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 17–21</div>
+  <pre><span class="kw">void</span> <span class="fn">lexer_init</span>(<span class="tp">FILE</span> <span class="op">*</span>fp)
+{
+    src     <span class="op">=</span> fp;
+    lineNum <span class="op">=</span> <span class="num">1</span>;
+}</pre>
+</div>
+
+<p>Called once from <code>main()</code> before any scanning. It binds the file pointer to the module's private <code>src</code> variable and resets the line counter to 1. Resetting here (rather than at declaration) means the lexer could theoretically be reused on multiple files in a single run.</p>
+
+<h3 id="char-io">Character I/O — <code>nextChar()</code> and <code>pushBack()</code></h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 23–36</div>
+  <pre><span class="kw">static int</span> <span class="fn">nextChar</span>(<span class="kw">void</span>)
+{
+    <span class="kw">int</span> c <span class="op">=</span> <span class="fn">fgetc</span>(src);
+    <span class="kw">if</span> (c <span class="op">==</span> <span class="str">'\n'</span>)
+        lineNum<span class="op">++</span>;
+    <span class="kw">return</span> c;
+}
+
+<span class="kw">static void</span> <span class="fn">pushBack</span>(<span class="kw">int</span> c)
+{
+    <span class="kw">if</span> (c <span class="op">==</span> <span class="str">'\n'</span>)
+        lineNum<span class="op">--</span>;
+    <span class="fn">ungetc</span>(c, src);
+}</pre>
+</div>
+
+<p>These two small functions are the <strong>heart of line tracking</strong>. Instead of calling <code>fgetc</code> directly everywhere, all character reads go through <code>nextChar()</code>, which increments <code>lineNum</code> whenever it sees a newline. <code>pushBack()</code> reverses a single character — and decrements the counter if that character was a newline, keeping the count accurate.</p>
+
+<p><strong>Why pushBack is essential:</strong> Many token boundaries are discovered only by reading one character <em>past</em> the end. For example, when scanning the integer <code>42</code>, the lexer reads <code>4</code>, <code>2</code>, then the character after (<code>+</code>). At that point it knows the integer is done — but the <code>+</code> belongs to the next token. <code>pushBack()</code> returns it to the stream for the next call to <code>getNextToken()</code>.</p>
+
+<div class="spec-note">
+  <div class="doc-ref-label">📄 Spec — CLAUDE.md Implementation Notes</div>
+  <div class="doc-ref-title">fgetc / ungetc vs scanf</div>
+  CLAUDE.md notes: <em>"Keep a line counter: increment on each \n seen (use fgetc/ungetc or a line-aware reader if scanf is insufficient for tracking newlines."</em> The spec's Option 1 suggests <code>scanf("%s")</code> for simplicity, but this project uses character-by-character I/O to handle tokens without spaces (test3) and to track newlines precisely — matching the testing requirement in P1 Testing doc which expects correct line numbers.
+</div>
+
+<h3 id="lex-error"><code>lexError()</code></h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 38–42</div>
+  <pre><span class="kw">static void</span> <span class="fn">lexError</span>(<span class="kw">const char</span> <span class="op">*</span>detail)
+{
+    <span class="fn">fprintf</span>(stderr, <span class="str">"LEXICAL ERROR: %s line %d\n"</span>, detail, lineNum);
+    <span class="fn">exit</span>(<span class="num">1</span>);
+}</pre>
+</div>
+
+<p>All error paths funnel here. It writes to <code>stderr</code> (not <code>stdout</code>) so errors are separable from token output, prints the exact format the spec requires, includes the current line number, and exits with code 1 (nonzero = failure by Unix convention).</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Error format requirement</div>
+  The spec states: <em>"Each error should display 'LEXICAL ERROR: ' followed by details including the line number if counted and exiting."</em> The function satisfies all three requirements: the required prefix, a detail string, the current line number, and immediate exit.
+</div>
+
+<h3 id="keywords">Keyword Table and <code>isKeyword()</code></h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 44–57</div>
+  <pre><span class="kw">static const char</span> <span class="op">*</span> <span class="kw">const</span> keywords[] <span class="op">=</span> {
+    <span class="str">"go"</span>, <span class="str">"og"</span>, <span class="str">"loop"</span>, <span class="str">"int"</span>, <span class="str">"exit"</span>, <span class="str">"scan"</span>,
+    <span class="str">"output"</span>, <span class="str">"cond"</span>, <span class="str">"then"</span>, <span class="str">"set"</span>, <span class="str">"func"</span>, <span class="str">"program"</span>,
+    <span class="kw">NULL</span>
+};
+
+<span class="kw">static int</span> <span class="fn">isKeyword</span>(<span class="kw">const char</span> <span class="op">*</span>s)
+{
+    <span class="kw">int</span> i;
+    <span class="kw">for</span> (i <span class="op">=</span> <span class="num">0</span>; keywords[i] <span class="op">!=</span> <span class="kw">NULL</span>; i<span class="op">++</span>)
+        <span class="kw">if</span> (<span class="fn">strcmp</span>(s, keywords[i]) <span class="op">==</span> <span class="num">0</span>)
+            <span class="kw">return</span> <span class="num">1</span>;
+    <span class="kw">return</span> <span class="num">0</span>;
+}</pre>
+</div>
+
+<p>The keyword list is a <code>NULL</code>-terminated array of string literals — simple and easy to extend. <code>isKeyword()</code> does a linear scan using <code>strcmp</code> (case-sensitive exact match). With only 12 keywords, a linear scan is completely adequate — no hash table needed.</p>
+
+<p>The <code>NULL</code> sentinel at the end lets the loop terminate without needing to know the array length, which avoids a fragile <code>sizeof</code> calculation when strings are added or removed.</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Case sensitivity</div>
+  The spec's first bullet: <em>"Case sensitive."</em> <code>strcmp</code> (not <code>strcasecmp</code>) enforces this — <code>Loop</code> would not match <code>loop</code> and would fall through to the identifier check instead. Because identifiers must start with lowercase <code>x</code>, <code>Loop</code> would then trigger a lexical error.
+</div>
+
+<h3 id="single-op"><code>isSingleCharOp()</code></h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 59–63</div>
+  <pre><span class="kw">static int</span> <span class="fn">isSingleCharOp</span>(<span class="kw">int</span> c)
+{
+    <span class="kw">return</span> c <span class="op">==</span> <span class="str">'+'</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">'-'</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">':'</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">';'</span> <span class="op">||</span>
+           c <span class="op">==</span> <span class="str">'='</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">'('</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">')'</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">'{'</span> <span class="op">||</span>
+           c <span class="op">==</span> <span class="str">'}'</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">'['</span> <span class="op">||</span> c <span class="op">==</span> <span class="str">']'</span>;
+}</pre>
+</div>
+
+<p>This helper checks whether a character is one of the legal single-character tokens. Note that <code>*</code> and <code>/</code> are <strong>not</strong> in this list — they are handled separately because they must form <code>**</code> or <code>//</code> (bare <code>*</code> or <code>/</code> is a lexical error).</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Operator and delimiter list</div>
+  The spec lists: <em>"?le ?ge ?lt ?gt ?ne ?eq : ; + - = ** // ( ) { } [ ]"</em>. The single-char operators here are <code>: ; + - = ( ) { } [ ]</code>. The <code>?</code>-prefix operators, <code>**</code>, and <code>//</code> require multi-character look-ahead and are handled in dedicated branches of <code>getNextToken()</code>.
+</div>
+
+<h3 id="make-token"><code>makeToken()</code></h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 66–74</div>
+  <pre><span class="kw">static</span> <span class="tp">Token</span> <span class="fn">makeToken</span>(<span class="tp">tokenID</span> id, <span class="kw">const char</span> <span class="op">*</span>instance, <span class="kw">int</span> line)
+{
+    <span class="tp">Token</span> t;
+    t.id         <span class="op">=</span> id;
+    t.lineNumber <span class="op">=</span> line;
+    <span class="fn">strncpy</span>(t.instance, instance, TOKEN_INSTANCE_MAX <span class="op">-</span> <span class="num">1</span>);
+    t.instance[TOKEN_INSTANCE_MAX <span class="op">-</span> <span class="num">1</span>] <span class="op">=</span> <span class="str">'\0'</span>;
+    <span class="kw">return</span> t;
+}</pre>
+</div>
+
+<p>A factory function that builds and returns a Token value. Key details:</p>
+
+<ul>
+  <li><code>strncpy(..., TOKEN_INSTANCE_MAX - 1)</code> — copies at most 8 bytes, leaving room for the null terminator</li>
+  <li>The explicit null-termination on the next line is a defensive practice: <code>strncpy</code> does not guarantee null termination when the source is exactly at the limit</li>
+  <li>Returns by value — the Token is copied onto the caller's stack, which is fine since it's only 9 + 4 + 4 = 17 bytes</li>
+</ul>
+
+<!-- ═══ getNextToken ═══ -->
+<h3 id="get-next"><code>getNextToken()</code> — The Main Scanner</h3>
+
+<p>This is the largest and most important function. It is called in a loop by <code>main()</code> and returns one token per call. Here is the overall flow:</p>
+
+<div class="flow">
+  <div class="flow-step">
+    <div class="flow-num">1</div>
+    <div class="flow-content"><strong>Skip whitespace</strong> — consume characters until a non-space character is found (or EOF).</div>
+  </div>
+  <div class="flow-step">
+    <div class="flow-num">2</div>
+    <div class="flow-content"><strong>Record the line number</strong> — save <code>lineNum</code> at the start of this token (so multi-line tokens report where they started).</div>
+  </div>
+  <div class="flow-step">
+    <div class="flow-num">3</div>
+    <div class="flow-content"><strong>Branch on the leading character</strong> — use if/else to dispatch to the right handler: <code>@</code> → comment, letter → keyword/identifier, digit → integer, <code>?</code> → 3-char operator, <code>*</code> → <code>**</code>, <code>/</code> → <code>//</code>, single-char op → delimiter, anything else → error.</div>
+  </div>
+  <div class="flow-step">
+    <div class="flow-num">4</div>
+    <div class="flow-content"><strong>Return</strong> the completed Token (or jump back to step 1 for comments).</div>
+  </div>
+</div>
+
+<h4 id="whitespace">Whitespace Skipping</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 83–89 (inside <code>getNextToken</code>, after the <code>restart:</code> label)</div>
+  <pre><span class="cm">restart:</span>
+    <span class="cm">/* Skip whitespace, counting newlines via nextChar */</span>
+    <span class="kw">do</span> {
+        c <span class="op">=</span> <span class="fn">nextChar</span>();
+        <span class="kw">if</span> (c <span class="op">==</span> EOF)
+            <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">EOFTk</span>, <span class="str">""</span>, lineNum);
+    } <span class="kw">while</span> (<span class="fn">isspace</span>(c));
+
+    tokenLine <span class="op">=</span> lineNum;</pre>
+</div>
+
+<p>The <code>do…while</code> loop reads characters until it finds a non-space. If it hits EOF first, it immediately returns an <code>EOFTk</code>. After the loop exits, <code>tokenLine</code> captures the current line — this is the line number that will be attached to the token about to be built.</p>
+
+<p>The <code>restart:</code> label is the target for comments (explained below). Instead of recursion, a <code>goto restart</code> jumps back here after consuming a comment, restarting the whitespace-skip loop. This is O(1) stack space regardless of how many consecutive comments appear.</p>
+
+<h4 id="comments">Comment Handling</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 95–109</div>
+  <pre>    <span class="kw">if</span> (c <span class="op">==</span> <span class="str">'@'</span>) {
+        <span class="kw">int</span> c2;
+        <span class="kw">while</span> (<span class="num">1</span>) {
+            c2 <span class="op">=</span> <span class="fn">nextChar</span>();
+            <span class="kw">if</span> (c2 <span class="op">==</span> EOF)
+                <span class="fn">lexError</span>(<span class="str">"unterminated comment"</span>);
+            <span class="kw">if</span> (<span class="fn">isspace</span>(c2))
+                <span class="fn">lexError</span>(<span class="str">"whitespace inside comment"</span>);
+            <span class="kw">if</span> (c2 <span class="op">==</span> <span class="str">'@'</span>)
+                <span class="kw">break</span>;
+        }
+        <span class="cm">/* goto instead of recursive call: O(1) stack space */</span>
+        <span class="kw">goto</span> restart;
+    }</pre>
+</div>
+
+<p>When the leading character is <code>@</code>, the lexer enters a tight loop consuming characters until it finds the closing <code>@</code>. Two error conditions are checked: EOF before the closing <code>@</code>, and whitespace inside the comment body.</p>
+
+<p>After the comment is consumed, <code>goto restart</code> loops back to find the next real token. Comments produce no Token — they are silently swallowed.</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Comment rules</div>
+  <em>"Comments start with @ and end with @ and contain any characters. You may assume no white spaces inside as in @thisiscomment@."</em> The code enforces both halves: it accepts anything except whitespace and unterminated comments. The whitespace check enforces the spec's assumption as a hard rule, which catches malformed input.
+</div>
+
+<h4 id="letters">Letter Branch — Keywords and Identifiers</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 112–139</div>
+  <pre>    <span class="kw">if</span> (<span class="fn">isalpha</span>(c)) {
+        len <span class="op">=</span> <span class="num">0</span>;
+        buf[len<span class="op">++</span>] <span class="op">=</span> (<span class="kw">char</span>)c;
+        <span class="kw">while</span> (<span class="num">1</span>) {
+            <span class="kw">int</span> c2 <span class="op">=</span> <span class="fn">nextChar</span>();
+            <span class="kw">if</span> (<span class="fn">isalpha</span>(c2) <span class="op">||</span> <span class="fn">isdigit</span>(c2) <span class="op">||</span> c2 <span class="op">==</span> <span class="str">'_'</span>) {
+                <span class="kw">if</span> (len <span class="op">&lt;</span> TOKEN_INSTANCE_MAX <span class="op">-</span> <span class="num">1</span>)
+                    buf[len<span class="op">++</span>] <span class="op">=</span> (<span class="kw">char</span>)c2;
+                <span class="kw">else</span> {
+                    buf[len] <span class="op">=</span> <span class="str">'\0'</span>;
+                    <span class="fn">lexError</span>(<span class="str">"identifier or keyword exceeds 8 characters"</span>);
+                }
+            } <span class="kw">else</span> {
+                <span class="fn">pushBack</span>(c2);
+                <span class="kw">break</span>;
+            }
+        }
+        buf[len] <span class="op">=</span> <span class="str">'\0'</span>;
+
+        <span class="kw">if</span> (<span class="fn">isKeyword</span>(buf))
+            <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">KWTk</span>, buf, tokenLine);
+
+        <span class="kw">if</span> (buf[<span class="num">0</span>] <span class="op">!=</span> <span class="str">'x'</span>) {
+            <span class="kw">char</span> msg[<span class="num">64</span>];
+            <span class="fn">snprintf</span>(msg, <span class="kw">sizeof</span>(msg), <span class="str">"invalid identifier '%s'"</span>, buf);
+            <span class="fn">lexError</span>(msg);
+        }
+        <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">IDTk</span>, buf, tokenLine);
+    }</pre>
+</div>
+
+<p>This branch handles anything starting with a letter. The logic:</p>
+
+<ol>
+  <li>Collect the leading character into <code>buf</code></li>
+  <li>Keep collecting characters as long as they are letters, digits, or underscores — pushing back the first non-matching character</li>
+  <li>If length exceeds 8, error immediately</li>
+  <li><strong>Check keyword first</strong> — keywords like <code>go</code>, <code>loop</code>, <code>program</code> are just letter sequences. If the buffer matches a keyword, return <code>KWTk</code></li>
+  <li>If not a keyword, check that the first character is <code>x</code> — if not, it's an invalid identifier</li>
+  <li>Otherwise return <code>IDTk</code></li>
+</ol>
+
+<p>The ordering is critical: <strong>keywords must be checked before the identifier rule</strong>. If you checked the <code>x</code> rule first, the keyword <code>exit</code> would correctly fail (starts with <code>e</code>) — but <code>xloop</code> would become an identifier even though it starts with <code>x</code> and is not a keyword. Keyword-first is the correct precedence.</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Implementation Suggestions, Option 1</div>
+  <div class="doc-ref-title">Keyword vs identifier disambiguation</div>
+  <em>"if starts with a letter … it is a keyword if it matches one, otherwise it is an identifier token."</em> The code implements exactly this: collect the full word, then check the keyword table, then validate the identifier constraint.
+</div>
+
+<div class="spec-note">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Identifier rule: must start with x</div>
+  <em>"Identifiers: begin with the letter x, continue with any number of letters and digits and underscores, up to 8 significant total."</em> The check <code>buf[0] != 'x'</code> enforces the leading-x rule after the keyword check. A word like <code>abc</code> that passes neither test becomes a lexical error.
+</div>
+
+<h4 id="digits">Digit Branch — Integers</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 143–161</div>
+  <pre>    <span class="kw">if</span> (<span class="fn">isdigit</span>(c)) {
+        len <span class="op">=</span> <span class="num">0</span>;
+        buf[len<span class="op">++</span>] <span class="op">=</span> (<span class="kw">char</span>)c;
+        <span class="kw">while</span> (<span class="num">1</span>) {
+            <span class="kw">int</span> c2 <span class="op">=</span> <span class="fn">nextChar</span>();
+            <span class="kw">if</span> (<span class="fn">isdigit</span>(c2)) {
+                <span class="kw">if</span> (len <span class="op">&lt;</span> TOKEN_INSTANCE_MAX <span class="op">-</span> <span class="num">1</span>)
+                    buf[len<span class="op">++</span>] <span class="op">=</span> (<span class="kw">char</span>)c2;
+                <span class="kw">else</span> {
+                    buf[len] <span class="op">=</span> <span class="str">'\0'</span>;
+                    <span class="fn">lexError</span>(<span class="str">"integer exceeds 8 digits"</span>);
+                }
+            } <span class="kw">else</span> {
+                <span class="fn">pushBack</span>(c2);
+                <span class="kw">break</span>;
+            }
+        }
+        buf[len] <span class="op">=</span> <span class="str">'\0'</span>;
+        <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">IntTk</span>, buf, tokenLine);
+    }</pre>
+</div>
+
+<p>Mirrors the letter branch but simpler: only digits are valid continuation characters. A letter after a digit (like <code>42abc</code>) causes <code>pushBack</code> and terminates the integer — the <code>abc</code> part is handled by the <em>next</em> call to <code>getNextToken()</code> as a new token (or error if it doesn't start with <code>x</code> and isn't a keyword).</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Integer constraints</div>
+  <em>"Integers: any sequence of decimal digits, no sign, no decimal point, up to 8 significant."</em> The check <code>isdigit(c2)</code> enforces digits-only. No <code>+</code> or <code>-</code> sign, no <code>.</code>. Exceeding 8 digits triggers an immediate error rather than silent truncation.
+</div>
+
+<h4 id="question">The <code>?</code> Branch — Comparison Operators</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 165–186</div>
+  <pre>    <span class="kw">if</span> (c <span class="op">==</span> <span class="str">'?'</span>) {
+        <span class="kw">int</span> c2 <span class="op">=</span> <span class="fn">nextChar</span>();
+        <span class="kw">int</span> c3;
+        <span class="kw">if</span> (c2 <span class="op">==</span> EOF) <span class="fn">lexError</span>(<span class="str">"bare '?' at end of input"</span>);
+        c3 <span class="op">=</span> <span class="fn">nextChar</span>();
+        <span class="kw">if</span> (c3 <span class="op">==</span> EOF) <span class="fn">lexError</span>(<span class="str">"incomplete operator after '?'"</span>);
+        buf[<span class="num">0</span>] <span class="op">=</span> <span class="str">'?'</span>; buf[<span class="num">1</span>] <span class="op">=</span> (<span class="kw">char</span>)c2; buf[<span class="num">2</span>] <span class="op">=</span> (<span class="kw">char</span>)c3; buf[<span class="num">3</span>] <span class="op">=</span> <span class="str">'\0'</span>;
+        <span class="kw">if</span> (<span class="fn">strcmp</span>(buf, <span class="str">"?le"</span>) <span class="op">==</span> <span class="num">0</span> <span class="op">||</span> <span class="fn">strcmp</span>(buf, <span class="str">"?ge"</span>) <span class="op">==</span> <span class="num">0</span> <span class="op">||</span>
+            <span class="fn">strcmp</span>(buf, <span class="str">"?lt"</span>) <span class="op">==</span> <span class="num">0</span> <span class="op">||</span> <span class="fn">strcmp</span>(buf, <span class="str">"?gt"</span>) <span class="op">==</span> <span class="num">0</span> <span class="op">||</span>
+            <span class="fn">strcmp</span>(buf, <span class="str">"?ne"</span>) <span class="op">==</span> <span class="num">0</span> <span class="op">||</span> <span class="fn">strcmp</span>(buf, <span class="str">"?eq"</span>) <span class="op">==</span> <span class="num">0</span>)
+            <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">OpTk</span>, buf, tokenLine);
+        <span class="fn">lexError</span>(<span class="str">"unknown operator"</span>);
+    }</pre>
+</div>
+
+<p>Since all <code>?</code>-operators are exactly 3 characters, the lexer always reads exactly 2 more characters after the <code>?</code> and checks the resulting 3-char string against a whitelist. No pushBack needed — if the 3 characters don't form a valid operator, it's always an error (there is no shorter valid <code>?</code> token).</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Multi-char operators without spaces</div>
+  <em>"Note the multi-char tokens, without spaces."</em> The lexer reads them greedily — no check for intervening whitespace, which the spec rules out by definition. The six valid operators are <code>?le ?ge ?lt ?gt ?ne ?eq</code>, used as comparison operators (less-or-equal, greater-or-equal, etc.).
+</div>
+
+<h4 id="star-slash">The <code>*</code> and <code>/</code> Branches</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 189–204</div>
+  <pre>    <span class="cm">/* '*': must be '**' */</span>
+    <span class="kw">if</span> (c <span class="op">==</span> <span class="str">'*'</span>) {
+        <span class="kw">int</span> c2 <span class="op">=</span> <span class="fn">nextChar</span>();
+        <span class="kw">if</span> (c2 <span class="op">==</span> <span class="str">'*'</span>) <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">OpTk</span>, <span class="str">"**"</span>, tokenLine);
+        <span class="fn">pushBack</span>(c2);
+        <span class="fn">lexError</span>(<span class="str">"bare '*' is not a valid token"</span>);
+    }
+
+    <span class="cm">/* '/': must be '//' */</span>
+    <span class="kw">if</span> (c <span class="op">==</span> <span class="str">'/'</span>) {
+        <span class="kw">int</span> c2 <span class="op">=</span> <span class="fn">nextChar</span>();
+        <span class="kw">if</span> (c2 <span class="op">==</span> <span class="str">'/'</span>) <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">OpTk</span>, <span class="str">"//"</span>, tokenLine);
+        <span class="fn">pushBack</span>(c2);
+        <span class="fn">lexError</span>(<span class="str">"bare '/' is not a valid token"</span>);
+    }</pre>
+</div>
+
+<p>Both branches look ahead one character. If the doubled version is found, a token is returned. If not, <code>pushBack</code> restores the second character (it belongs to nothing — the error will fire anyway, but it's good practice to leave the stream consistent before calling <code>lexError</code>).</p>
+
+<p>Bare <code>*</code> and <code>/</code> are always errors in this language — there is no single-character multiply or divide. This is unusual compared to languages like C but is the spec's design choice.</p>
+
+<h4 id="single">Single-Char Operators and the Catch-All Error</h4>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">lexer.c</span> Lines 207–218</div>
+  <pre>    <span class="kw">if</span> (<span class="fn">isSingleCharOp</span>(c)) {
+        buf[<span class="num">0</span>] <span class="op">=</span> (<span class="kw">char</span>)c;
+        buf[<span class="num">1</span>] <span class="op">=</span> <span class="str">'\0'</span>;
+        <span class="kw">return</span> <span class="fn">makeToken</span>(<span class="tp">OpDelTk</span>, buf, tokenLine);
+    }
+
+    <span class="cm">/* Anything else is illegal */</span>
+    {
+        <span class="kw">char</span> msg[<span class="num">32</span>];
+        <span class="fn">snprintf</span>(msg, <span class="kw">sizeof</span>(msg), <span class="str">"unexpected character '%c'"</span>, (<span class="kw">char</span>)c);
+        <span class="fn">lexError</span>(msg);
+    }</pre>
+</div>
+
+<p>If all previous branches missed, the character is either a legal single-char operator/delimiter, or it's outright illegal. <code>isSingleCharOp()</code> is the final check. If that also misses, <code>lexError</code> fires with the offending character in the message. The final <code>return makeToken(EOFTk…)</code> after the error block is unreachable — it only exists to suppress a compiler warning about functions not returning a value on all paths.</p>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Lexical Definitions</div>
+  <div class="doc-ref-title">Alphabet restriction</div>
+  <em>"No other characters allowed and they should generate errors."</em> The catch-all at the end of <code>getNextToken()</code> enforces this: after all valid token classes have been checked, any remaining character is illegal and triggers a lexical error with the character's identity in the message.
+</div>
+
+<!-- ═══ P1.C ═══ -->
+<h2 id="p1-c">P1.c — The Driver</h2>
+
+<p>This file contains <code>main()</code>. Its responsibilities are: parse arguments, open the file (or use stdin), initialize the lexer, loop printing tokens, and clean up.</p>
+
+<h3 id="file-open">File Opening Logic</h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">P1.c</span> Lines 15–35</div>
+  <pre><span class="kw">int</span> <span class="fn">main</span>(<span class="kw">int</span> argc, <span class="kw">char</span> <span class="op">*</span>argv[])
+{
+    <span class="tp">FILE</span>  <span class="op">*</span>in <span class="op">=</span> <span class="kw">NULL</span>;
+    <span class="tp">Token</span>  t;
+
+    <span class="kw">if</span> (argc <span class="op">&gt;</span> <span class="num">2</span>)
+        <span class="fn">exitError</span>(<span class="str">"Usage: P1 [basename]"</span>);
+
+    <span class="kw">if</span> (argc <span class="op">==</span> <span class="num">1</span>) {
+        in <span class="op">=</span> stdin;                   <span class="cm">// no argument: read from stdin</span>
+    } <span class="kw">else</span> {
+        <span class="kw">char</span> infile[<span class="num">512</span>];
+        <span class="fn">snprintf</span>(infile, <span class="kw">sizeof</span>(infile), <span class="str">"%s.ext"</span>, argv[<span class="num">1</span>]);
+        in <span class="op">=</span> <span class="fn">fopen</span>(infile, <span class="str">"r"</span>);
+        <span class="kw">if</span> (<span class="op">!</span>in) {
+            <span class="kw">char</span> msg[<span class="num">560</span>];
+            <span class="fn">snprintf</span>(msg, <span class="kw">sizeof</span>(msg),
+                     <span class="str">"Error: cannot open input file '%s'"</span>, infile);
+            <span class="fn">exitError</span>(msg);
+        }
+    }
+
+    <span class="fn">lexer_init</span>(in);</pre>
+</div>
+
+<p>Three cases:</p>
+
+<ul>
+  <li><strong>Too many arguments</strong> (<code>argc &gt; 2</code>) — usage error and exit</li>
+  <li><strong>No arguments</strong> (<code>argc == 1</code>) — assign <code>stdin</code> directly to <code>in</code>; no file open needed</li>
+  <li><strong>One argument</strong> — <code>snprintf</code> appends <code>.ext</code> to the basename and opens the file; on failure, prints a descriptive error and exits</li>
+</ul>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Testing</div>
+  <div class="doc-ref-title">Auto .ext extension and error test</div>
+  The testing doc says: <em>"$ P1 P1_test → Program error file not found"</em> and <em>"$ P1 &lt; P1_test1.ext → reads from stdin."</em> The code handles both: appending <code>.ext</code> satisfies the first (trying to open <code>P1_test.ext</code> fails gracefully), and the <code>argc == 1</code> branch handles stdin redirection.
+</div>
+
+<h3 id="print-loop">The Token Print Loop</h3>
+
+<div class="code-block">
+  <div class="code-header"><span class="file-badge">P1.c</span> Lines 39–47</div>
+  <pre>    <span class="kw">do</span> {
+        t <span class="op">=</span> <span class="fn">getNextToken</span>();
+        <span class="kw">if</span> (t.id <span class="op">==</span> EOFTk) {
+            <span class="fn">printf</span>(<span class="str">"EOFTk\n"</span>);
+        } <span class="kw">else</span> {
+            <span class="fn">printf</span>(<span class="str">"Group=%s Instance=%s Line=%d\n"</span>,
+                   <span class="fn">tokenNames</span>[t.id], t.instance, t.lineNumber);
+        }
+    } <span class="kw">while</span> (t.id <span class="op">!=</span> EOFTk);</pre>
+</div>
+
+<p>A <code>do…while</code> loop ensures at least one call to <code>getNextToken()</code> — even an empty file will produce <code>EOFTk</code>. The loop body:</p>
+
+<ul>
+  <li>Calls <code>getNextToken()</code>, which blocks until a full token is assembled</li>
+  <li>If the token is EOF, prints just <code>EOFTk</code> (no Group/Instance/Line — matches the spec's output format)</li>
+  <li>Otherwise, prints the full <code>Group=X Instance=Y Line=Z</code> line using <code>tokenNames[t.id]</code> to convert the enum to its string name</li>
+  <li>Repeats until <code>EOFTk</code></li>
+</ul>
+
+<div class="doc-ref">
+  <div class="doc-ref-label">📄 Spec — P1 Testing &amp; Implementation Suggestions</div>
+  <div class="doc-ref-title">Output format and tokenNames indexing</div>
+  The testing doc expects: <code>Group=IntTk Instance=2 Line=1</code> followed by <code>EOFTk</code>. The implementation suggestion says: <em>"printing tokenNames[tokenID] will print the token description."</em> The driver uses <code>tokenNames[t.id]</code> directly — no switch statement, no if/else chain. The enum and array stay in sync by construction.
+</div>
+
+<!-- ═══ TEST FILES ═══ -->
+<h2 id="tests">Test Files — Expected Behavior</h2>
+
+<table>
+  <thead>
+    <tr><th>File</th><th>Content</th><th>Purpose</th><th>Key tokens expected</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>P1_test1.ext</code></td>
+      <td><code>2</code></td>
+      <td>Minimal sanity check</td>
+      <td><code>IntTk "2" line 1</code> → <code>EOFTk</code></td>
+    </tr>
+    <tr>
+      <td><code>P1_test2.ext</code></td>
+      <td>All token types, space-separated across 4 lines</td>
+      <td>Full coverage of every token group</td>
+      <td>IDTk, IntTk, KWTk (all 12), OpTk (?le etc, **, //), OpDelTk (all)</td>
+    </tr>
+    <tr>
+      <td><code>P1_test3.ext</code></td>
+      <td><code>2 x+23 xyz:=2+55;</code></td>
+      <td>Tokens without spaces — tests pushBack boundary detection</td>
+      <td><code>x</code> + <code>+</code> + <code>23</code> must each be separate tokens even without whitespace between them</td>
+    </tr>
+    <tr>
+      <td><code>P1_test4.ext</code></td>
+      <td><code>x1 @comment@ 3</code></td>
+      <td>Comment skipping — comment must be invisible in output</td>
+      <td>Only <code>IDTk x1</code> and <code>IntTk 3</code> — comment produces no token</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="spec-note">
+  <div class="doc-ref-label">📄 Spec — P1 Testing</div>
+  <div class="doc-ref-title">Test 3 validation — why pushBack matters</div>
+  The testing doc shows the expected output for <code>x+23</code>: <em>IDTk x, OpTk +, IntTk 23</em> — all on line 1. This is only possible because the lexer uses <code>pushBack</code> rather than whitespace-split reading. When scanning <code>x</code>, the next character <code>+</code> is read and then pushed back — allowing <code>+</code> to become its own token on the next call. This is why the character-by-character approach was chosen over <code>scanf("%s")</code>.
+</div>
+
+<!-- ═══ DESIGN DECISIONS ═══ -->
+<h2 id="decisions">Design Decisions Summary</h2>
+
+<table>
+  <thead>
+    <tr><th>Decision</th><th>What was chosen</th><th>Spec connection</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Token representation</td>
+      <td>Struct with enum ID, fixed-length char array, int line number</td>
+      <td>Implementation Suggestions: <em>"Token is a triplet {tokenID, tokenInstance, line#}"</em> — enum preferred, struct for container</td>
+    </tr>
+    <tr>
+      <td>Scanning strategy</td>
+      <td>Character-by-character with <code>fgetc</code> / <code>ungetc</code></td>
+      <td>CLAUDE.md notes <code>scanf</code> is insufficient for line tracking; Testing doc requires correct line numbers; Test3 requires no-whitespace token splitting</td>
+    </tr>
+    <tr>
+      <td>Comment handling</td>
+      <td><code>goto restart</code> instead of recursive call</td>
+      <td>Avoids O(n) stack growth for n consecutive comments; comments are explicitly "not a token" per spec</td>
+    </tr>
+    <tr>
+      <td>Keyword precedence</td>
+      <td>Keyword check before identifier check</td>
+      <td>Lexical Definitions: keywords are "reserved" — they take priority over identifiers with the same character sequence</td>
+    </tr>
+    <tr>
+      <td>Token name printing</td>
+      <td>Array indexed by enum value</td>
+      <td>Implementation Suggestions: <em>"printing tokenNames[tokenID] will print the token description"</em> — avoids switch statement entirely</td>
+    </tr>
+    <tr>
+      <td>Error strategy</td>
+      <td>Print to stderr and exit immediately</td>
+      <td>Lexical Definitions: <em>"display 'LEXICAL ERROR: ' … and exiting"</em> — no error recovery</td>
+    </tr>
+    <tr>
+      <td>File argument</td>
+      <td>Auto-append <code>.ext</code> to basename argument</td>
+      <td>Testing doc: <em>"P1 P1_test1"</em> opens <code>P1_test1.ext</code> — basename convention</td>
+    </tr>
+    <tr>
+      <td>Instance storage</td>
+      <td>Fixed 9-byte inline array (not heap pointer)</td>
+      <td>Lexical Definitions: max 8 significant chars — fixed size avoids malloc/free complexity, safe for the bounded input</td>
+    </tr>
+  </tbody>
+</table>
+
+<br><br>
+<p style="color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); padding-top: 16px;">
+  CS 4880 Compiler Design &nbsp;·&nbsp; P1 Lexical Analyzer &nbsp;·&nbsp; Walkthrough generated 2026-04-28
+</p>
+
+</main>
+</body>
+</html>
