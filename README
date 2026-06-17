@@ -25,7 +25,7 @@ RUN
 TOKEN TYPES
     IDTk      identifier: starts with 'x', followed by letters/digits/underscores, max 8 chars
     IntTk     integer: decimal digits only, max 8 digits
-    KW_tk     keyword: go og loop int exit scan output cond then set func program
+    KWTk      keyword: go og loop int exit scan output cond then set func program
     OpTk      multi-char operator: ?le ?ge ?lt ?gt ?ne ?eq ** //
     OpDelTk   single-char operator or delimiter: + - : ; = ( ) { } [ ]
     EOFTk     end of input
